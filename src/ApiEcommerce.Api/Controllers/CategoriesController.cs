@@ -6,13 +6,14 @@ using ApiEcommerce.Api.Models.Dtos;
 using ApiEcommerce.Api.Models;
 using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.AspNetCore.Authorization;
+using ApiEcommerce.Api.Constants;
 
 namespace ApiEcommerce.Api.Controllers
 {
-    [Route("api/[controller]")]
-    [ApiController]
+	[Route("api/[controller]")]
+	[ApiController]
 	[Authorize(Roles = "Admin")]
-    public class CategoriesController : ControllerBase
+	public class CategoriesController : ControllerBase
 	{
 		private readonly ICategoryRepository _categoryRepository;
 		private readonly IMapper _mapper;
@@ -25,6 +26,7 @@ namespace ApiEcommerce.Api.Controllers
 
 		[AllowAnonymous]
 		[HttpGet]
+		[ResponseCache(CacheProfileName = CacheProfiles.Default20)]
 		[ProducesResponseType(StatusCodes.Status403Forbidden)]
 		[ProducesResponseType(StatusCodes.Status200OK)]
 
@@ -41,6 +43,7 @@ namespace ApiEcommerce.Api.Controllers
 
 		[AllowAnonymous]
 		[HttpGet("{id:int}", Name = "GetCategory")]
+		[ResponseCache(CacheProfileName = CacheProfiles.Default10)]
 		[ProducesResponseType(StatusCodes.Status403Forbidden)]
 		[ProducesResponseType(StatusCodes.Status400BadRequest)]
 		[ProducesResponseType(StatusCodes.Status404NotFound)]
@@ -84,7 +87,7 @@ namespace ApiEcommerce.Api.Controllers
 
 			if (!_categoryRepository.CreateCategory(category))
 			{
-				ModelState.AddModelError("CustomError",$"Something went wrong saving {category.Name}");
+				ModelState.AddModelError("CustomError", $"Something went wrong saving {category.Name}");
 				return StatusCode(StatusCodes.Status500InternalServerError, ModelState); // Prevents an insert before an issue.
 			}
 
