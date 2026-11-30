@@ -6,13 +6,14 @@ using AutoMapper;
 using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
+using ApiEcommerce.Api.Constants;
 
 namespace ApiEcommerce.Api.Controllers
 {
-    [Route("api/[controller]")]
-    [ApiController]
+	[Route("api/[controller]")]
+	[ApiController]
 	[Authorize(Roles = "Admin")]
-    public class ProductsController : ControllerBase
+	public class ProductsController : ControllerBase
 	{
 		private readonly IProductRepository _productRepository;
 		private readonly ICategoryRepository _categoryRepository;
@@ -27,6 +28,7 @@ namespace ApiEcommerce.Api.Controllers
 
 		[AllowAnonymous]
 		[HttpGet]
+		[ResponseCache(CacheProfileName = CacheProfiles.Default20)]
 		[ProducesResponseType(StatusCodes.Status403Forbidden)]
 		[ProducesResponseType(StatusCodes.Status200OK)]
 		public IActionResult GetProducts()
@@ -38,6 +40,7 @@ namespace ApiEcommerce.Api.Controllers
 
 		[AllowAnonymous]
 		[HttpGet("{productId:int}", Name = "GetProduct")]
+		[ResponseCache(CacheProfileName = CacheProfiles.Default10)]
 		[ProducesResponseType(StatusCodes.Status403Forbidden)]
 		[ProducesResponseType(StatusCodes.Status400BadRequest)]
 		[ProducesResponseType(StatusCodes.Status404NotFound)]
