@@ -124,6 +124,8 @@ docker compose -f .devcontainer/docker-compose.yml down
 
 - **"An error occurred setting up the container"**: run `docker start api-ecommerce-app` to see the real error. If it's `error mounting "/run/user/1000/wayland-N" ... not a directory` (stale Wayland socket after re-login), run `docker rm api-ecommerce-app && rmdir /run/user/1000/wayland-N`, then **Dev Containers: Rebuild Container**. The DB and its volume are unaffected.
 - **`dotnet ef` not found** (after recreating the container): `dotnet tool install --global dotnet-ef --version 9.0.21`. NuGet packages aren't lost; check them with `dotnet list package`.
+- **`error MSB4062` ... `Microsoft.NET.ProjectData.Tasks.dll` ... `System.Runtime, Version=10.0.0.0`** on `dotnet build/run`: C# Dev Kit (seen in 11.12.10) injects `CustomAfterMicrosoftCommonTargets` and `CustomAfterMicrosoftCommonCrossTargetingTargets` into the terminal, loading tasks built for .NET 10. `devcontainer.json`'s `postCreateCommand` appends an `unset` of both to `~/.bashrc` (`33075cb`). In an older terminal, run the `unset` by hand. Remove the workaround once Dev Kit fixes it.
+- **Swagger UI still shows `Not Found /swagger/v1/swagger.json`** after fixing `SwaggerEndpoint`: the browser cached the old UI config; hard-refresh with Ctrl+Shift+R.
 
 ## 🔧 Conventions
 
