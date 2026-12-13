@@ -13,7 +13,7 @@ learning
 ## 🛠️ Stack
 
 <!-- Describe the technologies used by the project here -->
-- .NET 9 (ASP.NET Core Web API, controllers)
+- .NET 9 (ASP.NET Core Web API, controllers), built with the .NET 10 SDK (full migration to `net10.0` planned once the project is finished)
 - Entity Framework Core 9 (SQL Server provider, code-first migrations)
 - AutoMapper 14 (entity ↔ DTO mapping)
 - BCrypt.Net-Next (password hashing) + `System.IdentityModel.Tokens.Jwt` (token creation)
@@ -93,7 +93,7 @@ The environment runs as a Dev Container defined in `.devcontainer/`:
 
 | Service / container  | Image                                         | Role                          |
 | -------------------- | --------------------------------------------- | ----------------------------- |
-| `api-ecommerce-app`  | `mcr.microsoft.com/devcontainers/dotnet:2-9.0` | .NET 9 dev workspace          |
+| `api-ecommerce-app`  | `mcr.microsoft.com/devcontainers/dotnet:2-10.0` | .NET 10 SDK + ASP.NET Core 9 runtime |
 | `api-ecommerce-db`   | `mcr.microsoft.com/mssql/server:2022-latest`   | SQL Server, `127.0.0.1:1433`  |
 
 Setup:
@@ -124,7 +124,7 @@ docker compose -f .devcontainer/docker-compose.yml down
 
 - **"An error occurred setting up the container"**: run `docker start api-ecommerce-app` to see the real error. If it's `error mounting "/run/user/1000/wayland-N" ... not a directory` (stale Wayland socket after re-login), run `docker rm api-ecommerce-app && rmdir /run/user/1000/wayland-N`, then **Dev Containers: Rebuild Container**. The DB and its volume are unaffected.
 - **`dotnet ef` not found** (after recreating the container): `dotnet tool install --global dotnet-ef --version 9.0.21`. NuGet packages aren't lost; check them with `dotnet list package`.
-- **`error MSB4062` ... `Microsoft.NET.ProjectData.Tasks.dll` ... `System.Runtime, Version=10.0.0.0`** on `dotnet build/run`: C# Dev Kit (seen in 11.12.10) injects `CustomAfterMicrosoftCommonTargets` and `CustomAfterMicrosoftCommonCrossTargetingTargets` into the terminal, loading tasks built for .NET 10. `devcontainer.json`'s `postCreateCommand` appends an `unset` of both to `~/.bashrc` (`33075cb`). In an older terminal, run the `unset` by hand. Remove the workaround once Dev Kit fixes it.
+- **`error MSB4062` ... `Microsoft.NET.ProjectData.Tasks.dll` ... `System.Runtime, Version=10.0.0.0`**, or C# Doctor asking for SDK 10.0.400+: C# Dev Kit needs the .NET 10 SDK (.NET 9 is out of support since 2026-11-10). The container image is `dotnet:2-10.0`, and the `dotnet` feature in `devcontainer.json` adds the ASP.NET Core 9 runtime to run the `net9.0` app. Rebuild the container after changing either.
 - **Swagger UI still shows `Not Found /swagger/v1/swagger.json`** after fixing `SwaggerEndpoint`: the browser cached the old UI config; hard-refresh with Ctrl+Shift+R.
 
 ## 🔧 Conventions

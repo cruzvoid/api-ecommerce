@@ -3,8 +3,13 @@
   "dockerComposeFile": "docker-compose.yml",
   "service": "api-ecommerce-app",
   "workspaceFolder": "/workspaces/api",
-  // C# Dev Kit injects MSBuild targets built for .NET 10, which break `dotnet build/run` on the .NET 9 SDK
-  "postCreateCommand": "echo 'unset CustomAfterMicrosoftCommonTargets CustomAfterMicrosoftCommonCrossTargetingTargets' >> ~/.bashrc",
+  // The image ships the .NET 10 SDK (required by C# Dev Kit); the project still targets net9.0, so add its runtime
+  "features": {
+    "ghcr.io/devcontainers/features/dotnet:2": {
+      "version": "none",
+      "aspNetCoreRuntimeVersions": "9.0"
+    }
+  },
   "customizations": {
     "vscode": {
       "extensions": [

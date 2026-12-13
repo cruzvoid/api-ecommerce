@@ -1,6 +1,6 @@
 services:
   api-ecommerce-app:
-    image: mcr.microsoft.com/devcontainers/dotnet:2-9.0
+    image: mcr.microsoft.com/devcontainers/dotnet:2-10.0
     container_name: api-ecommerce-app
     volumes:
       - ..:/workspaces/api:cached
