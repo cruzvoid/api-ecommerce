@@ -1,8 +1,10 @@
 using System.Text;
 using ApiEcommerce.Api.Constants;
 using ApiEcommerce.Api.Data;
+using ApiEcommerce.Api.OpenApiTransformers;
 using ApiEcommerce.Api.Repository;
 using ApiEcommerce.Api.Repository.IRepository;
+using Asp.Versioning;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.EntityFrameworkCore.Storage;
@@ -65,31 +67,76 @@ builder.Services.AddControllers(option =>
 );
 
 // Learn more about configuring OpenAPI at https://aka.ms/aspnet/openapi
-builder.Services.AddOpenApi(options =>
+// One OpenAPI document per API version. Each one only includes the endpoints
+// whose group name ("v1", "v2", from GroupNameFormat below) matches it.
+// /openapi/v1.json
+builder.Services.AddOpenApi("v1", options =>
 {
 	options.AddDocumentTransformer((document, context, cancellationToken) =>
 	{
-		// 1) Define the security scheme: "this API accepts a JWT in the Authorization header"
-		document.Components ??= new OpenApiComponents();
-		document.Components.SecuritySchemes["Bearer"] = new OpenApiSecurityScheme
+		// General API info shown at the top of Swagger UI
+		document.Info = new OpenApiInfo
 		{
-			Type = SecuritySchemeType.Http, // the standard HTTP Authorization header
-			Scheme = "bearer",              // Swagger UI adds "Bearer " before the token for you
-			BearerFormat = "JWT",
-			Description = "Paste the token you get from POST /api/users/Login"
-		};
-
-		// 2) Apply that scheme to every operation (this is what makes Swagger UI send the header)
-		document.SecurityRequirements.Add(new OpenApiSecurityRequirement
-		{
-			[new OpenApiSecurityScheme
+			Version = "v1",
+			Title = "API Ecommerce",
+			Description = "API para gestionar productos y usuarios",
+			TermsOfService = new Uri("http://example.com/terms"),
+			Contact = new OpenApiContact
 			{
-				Reference = new OpenApiReference { Type = ReferenceType.SecurityScheme, Id = "Bearer" }
-			}] = Array.Empty<string>()
-		});
-
+				Name = "API Ecommerce Support",
+				Url = new Uri("http://example.com/contact")
+			},
+			License = new OpenApiLicense
+			{
+				Name = "Licencia de uso",
+				Url = new Uri("http://example.com/license")
+			}
+		};
 		return Task.CompletedTask;
 	});
+	options.AddDocumentTransformer<BearerSecurityTransformer>();
+});
+
+// /openapi/v2.json
+builder.Services.AddOpenApi("v2", options =>
+{
+	options.AddDocumentTransformer((document, context, cancellationToken) =>
+	{
+		// General API info shown at the top of Swagger UI
+		document.Info = new OpenApiInfo
+		{
+			Version = "v2",
+			Title = "API Ecommerce V2",
+			Description = "API para gestionar productos y usuarios",
+			TermsOfService = new Uri("http://example.com/terms"),
+			Contact = new OpenApiContact
+			{
+				Name = "API Ecommerce Support",
+				Url = new Uri("http://example.com/contact")
+			},
+			License = new OpenApiLicense
+			{
+				Name = "Licencia de uso",
+				Url = new Uri("http://example.com/license")
+			}
+		};
+		return Task.CompletedTask;
+	});
+	options.AddDocumentTransformer<BearerSecurityTransformer>();
+});
+
+// Versioning
+var apiVersioningBuilder = builder.Services.AddApiVersioning(option =>
+{
+	option.AssumeDefaultVersionWhenUnspecified = true;
+	option.DefaultApiVersion = new ApiVersion(1, 0);
+	option.ReportApiVersions = true;
+	// option.ApiVersionReader = ApiVersionReader.Combine(new QueryStringApiVersionReader("api-version")); //?api-version
+});
+apiVersioningBuilder.AddApiExplorer(option =>
+{
+	option.GroupNameFormat = "'v'VVV"; // v1,v2,v3...
+	option.SubstituteApiVersionInUrl = true; // api/v{version}/products
 });
 
 // CORS
@@ -111,7 +158,8 @@ if (app.Environment.IsDevelopment())
 	app.MapOpenApi();
 	app.UseSwaggerUI(options =>
 	{
-		options.SwaggerEndpoint("/openapi/v1.json", "ApiEcommerce v1");
+		options.SwaggerEndpoint("/openapi/v1.json", "v1");
+		options.SwaggerEndpoint("/openapi/v2.json", "v2");
 		options.EnablePersistAuthorization();
 	});
 }

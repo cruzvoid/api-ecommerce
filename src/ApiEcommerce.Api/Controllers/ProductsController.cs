@@ -7,12 +7,15 @@ using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Http;
 using Microsoft.AspNetCore.Mvc;
 using ApiEcommerce.Api.Constants;
+using Asp.Versioning;
 
 namespace ApiEcommerce.Api.Controllers
 {
-	[Route("api/[controller]")]
+	[Route("api/v{version:apiVersion}/[controller]")]
 	[ApiController]
 	[Authorize(Roles = "Admin")]
+	[ApiVersion("1.0")]
+	[ApiVersion("2.0")]
 	public class ProductsController : ControllerBase
 	{
 		private readonly IProductRepository _productRepository;
