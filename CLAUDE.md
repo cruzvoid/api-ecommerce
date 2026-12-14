@@ -13,11 +13,12 @@ learning
 ## 🛠️ Stack
 
 <!-- Describe the technologies used by the project here -->
-- .NET 9 (ASP.NET Core Web API, controllers)
+- .NET 9 (ASP.NET Core Web API, controllers), built with the .NET 10 SDK (full migration to `net10.0` planned once the project is finished)
 - Entity Framework Core 9 (SQL Server provider, code-first migrations)
 - AutoMapper 14 (entity ↔ DTO mapping)
 - BCrypt.Net-Next (password hashing) + `System.IdentityModel.Tokens.Jwt` (token creation)
 - OpenAPI (`Microsoft.AspNetCore.OpenApi`) + Swagger UI (`Swashbuckle.AspNetCore.SwaggerUI`, UI only)
+- API versioning (`Asp.Versioning.Mvc` + `Asp.Versioning.Mvc.ApiExplorer` 8.1.1)
 - SQL Server 2022 (Developer edition)
 - Dev Containers (Docker Compose)
 
@@ -33,12 +34,16 @@ api-ecommerce/
 │   └── seed-computer-shop.sql   # sample categories/products (run via sqlcmd, see header)
 ├── src/
 │   └── ApiEcommerce.Api/
-│       ├── Controllers/         # Categories, Products, Users
+│       ├── Constants/           # CacheProfiles, PolicyNames
+│       ├── Controllers/         # Products, Users (version-neutral)
+│       │   ├── V1/              # CategoriesController (v1)
+│       │   └── V2/              # CategoriesController (v2)
 │       ├── Data/                # ApplicationDbContext
 │       ├── Mapping/             # AutoMapper profiles
 │       ├── Migrations/          # EF Core migrations
 │       ├── Models/              # Entities (Category, Product, User)
 │       │   └── Dtos/            # Request/response DTOs
+│       ├── OpenApiTransformers/ # OpenAPI transformers (BearerSecurityTransformer, ObsoleteOperationTransformer)
 │       ├── Repository/          # Repository implementations
 │       │   └── IRepository/     # Repository interfaces
 │       ├── Program.cs           # DI registration and pipeline
@@ -71,9 +76,33 @@ dotnet build --no-incremental     # full rebuild (`dotnet rebuild` doesn't exist
 ```
 
 - `appsettings.json` has an empty `DefaultConnection`; the real value comes from the container env var, so `dotnet ef` / `dotnet run` must run inside the container.
-- There is no route at `/`. In Development, Swagger UI is at `/swagger` and the OpenAPI JSON at `/openapi/v1.json`.
-- The spec comes from the built-in `AddOpenApi()`/`MapOpenApi()`; Swashbuckle is only used for the UI (`UseSwaggerUI` points at `/openapi/v1.json`), so don't add `AddSwaggerGen`.
-- JWT in Swagger UI: `AddOpenApi(options => options.AddDocumentTransformer(...))` in `Program.cs` adds a `Bearer` security scheme (`SecuritySchemeType.Http`, `bearer`, `JWT`) plus a document-level security requirement, so Swagger UI shows the **Authorize** button. Paste only the token (no `Bearer ` prefix). `EnablePersistAuthorization()` keeps it across refreshes. The requirement is global, so `[AllowAnonymous]` endpoints also show a lock (cosmetic only).
+- There is no route at `/`. In Development, Swagger UI is at `/swagger` (version selector top right) and the OpenAPI JSON at `/openapi/v1.json` and `/openapi/v2.json`.
+- The spec comes from the built-in `AddOpenApi()`/`MapOpenApi()`; Swashbuckle is only used for the UI (`UseSwaggerUI` has one `SwaggerEndpoint` per version), so don't add `AddSwaggerGen` (decided 2026-12-13, even though the course uses Swashbuckle).
+- One OpenAPI document per version: `AddOpenApi("v1", ...)` and `AddOpenApi("v2", ...)` in `Program.cs`, each with its own `document.Info` transformer. A document only includes endpoints whose ApiExplorer group name (`GroupNameFormat = "'v'VVV"`) matches its name. Adding a version means a new `AddOpenApi("vN", ...)` plus a `SwaggerEndpoint("/openapi/vN.json", "vN")`.
+- JWT in Swagger UI: `OpenApiTransformers/BearerSecurityTransformer.cs` (`IOpenApiDocumentTransformer`, registered with `options.AddDocumentTransformer<BearerSecurityTransformer>()` on every document) adds a `Bearer` security scheme (`SecuritySchemeType.Http`, `bearer`, `JWT`) plus a document-level security requirement, so Swagger UI shows the **Authorize** button. Paste only the token (no `Bearer ` prefix). `EnablePersistAuthorization()` keeps it across refreshes. The requirement is global, so `[AllowAnonymous]` endpoints also show a lock (cosmetic only).
+- Deprecated endpoints: the built-in generator ignores `[Obsolete]`. `OpenApiTransformers/ObsoleteOperationTransformer.cs` (`IOpenApiOperationTransformer`, registered with `options.AddOperationTransformer<ObsoleteOperationTransformer>()` on every document) sets `deprecated: true` and uses the attribute message as the description, so Swagger UI shows the endpoint struck through (e.g. v1 `GetCategories`).
+
+### API versioning
+
+- Routes are `api/v{version:apiVersion}/[controller]` (e.g. `/api/v1/products`, `/api/v2/categories`). The default `ApiVersionReader` reads the URL segment and `?api-version=`.
+- `DefaultApiVersion` is 1.0 and `AssumeDefaultVersionWhenUnspecified = true`: a controller without `[ApiVersion]` would be v1 only.
+- `ProductsController` and `UsersController` (in `Controllers/`) are `[ApiVersionNeutral]`: they answer any version in the URL (`/api/v1/...`, `/api/v2/...`) with the same code and appear in both OpenAPI documents.
+- Categories is split into one controller per version: `Controllers/V1/CategoriesController.cs` (namespace `Controllers.V1`, `[ApiVersion("1.0")]`, `GetCategories`) and `Controllers/V2/CategoriesController.cs` (namespace `Controllers.V2`, `[ApiVersion("2.0")]`, `GetCategoriesOrderedById`). Both share the same route; the version picks the class.
+- To change an endpoint in a new version: either split the controller into `Controllers/VN/` (as with Categories) or keep one class with several `[ApiVersion]` and `[MapToApiVersion("N.0")]` on the actions that differ.
+
+### Course (Swashbuckle) → this project (built-in OpenAPI)
+
+The course code uses `AddSwaggerGen`; translate it instead of copying:
+
+| Course (Swashbuckle) | This project |
+| --- | --- |
+| `AddEndpointsApiExplorer()` + `AddSwaggerGen(...)` | `AddOpenApi("v1", ...)`, `AddOpenApi("v2", ...)` |
+| `options.SwaggerDoc("v1", new OpenApiInfo {...})` | `document.Info = new OpenApiInfo {...}` in a document transformer |
+| `AddSecurityDefinition("Bearer", ...)` | `document.Components.SecuritySchemes["Bearer"] = ...` (in `BearerSecurityTransformer`) |
+| `AddSecurityRequirement(...)` | `document.SecurityRequirements.Add(...)` (in `BearerSecurityTransformer`) |
+| `[Obsolete]` on an action (Swashbuckle marks it deprecated automatically) | Same `[Obsolete]`, turned into `deprecated: true` by `ObsoleteOperationTransformer` |
+| `app.UseSwagger()` | `app.MapOpenApi()` |
+| `/swagger/v1/swagger.json` | `/openapi/v1.json` |
 
 ### Fresh database setup
 
@@ -93,7 +122,7 @@ The environment runs as a Dev Container defined in `.devcontainer/`:
 
 | Service / container  | Image                                         | Role                          |
 | -------------------- | --------------------------------------------- | ----------------------------- |
-| `api-ecommerce-app`  | `mcr.microsoft.com/devcontainers/dotnet:2-9.0` | .NET 9 dev workspace          |
+| `api-ecommerce-app`  | `mcr.microsoft.com/devcontainers/dotnet:2-10.0` | .NET 10 SDK + ASP.NET Core 9 runtime |
 | `api-ecommerce-db`   | `mcr.microsoft.com/mssql/server:2022-latest`   | SQL Server, `127.0.0.1:1433`  |
 
 Setup:
@@ -124,6 +153,8 @@ docker compose -f .devcontainer/docker-compose.yml down
 
 - **"An error occurred setting up the container"**: run `docker start api-ecommerce-app` to see the real error. If it's `error mounting "/run/user/1000/wayland-N" ... not a directory` (stale Wayland socket after re-login), run `docker rm api-ecommerce-app && rmdir /run/user/1000/wayland-N`, then **Dev Containers: Rebuild Container**. The DB and its volume are unaffected.
 - **`dotnet ef` not found** (after recreating the container): `dotnet tool install --global dotnet-ef --version 9.0.21`. NuGet packages aren't lost; check them with `dotnet list package`.
+- **`error MSB4062` ... `Microsoft.NET.ProjectData.Tasks.dll` ... `System.Runtime, Version=10.0.0.0`**, or C# Doctor asking for SDK 10.0.400+: C# Dev Kit needs the .NET 10 SDK (.NET 9 is out of support since 2026-11-10). The container image is `dotnet:2-10.0`, and the `dotnet` feature in `devcontainer.json` adds the ASP.NET Core 9 runtime to run the `net9.0` app. Rebuild the container after changing either.
+- **Swagger UI still shows `Not Found /swagger/v1/swagger.json`** after fixing `SwaggerEndpoint`: the browser cached the old UI config; hard-refresh with Ctrl+Shift+R.
 
 ## 🔧 Conventions
 
@@ -136,6 +167,7 @@ docker compose -f .devcontainer/docker-compose.yml down
 ## ⚠️ Important notes
 
 <!-- Add things Claude should know here: test credentials, limitations, etc. -->
+- Built-in first: this project uses the native ASP.NET Core APIs (`AddOpenApi`/`MapOpenApi`, document transformers) instead of the course's Swashbuckle code (`AddSwaggerGen`, `SwaggerDoc`, `AddSecurityDefinition`, `UseSwagger`). Swashbuckle stays only as `Swashbuckle.AspNetCore.SwaggerUI` for the UI. When the course shows Swashbuckle code, translate it with the table in "Course (Swashbuckle) → this project" instead of copying it (decided 2026-12-13).
 - Never commit `.devcontainer/.env` (ignored by the `.env` rule); add new variables to `.devcontainer/.env.example`
 - AutoMapper 14.0.0 triggers NU1903 (GHSA-rvv3-g6hj-g44x, DoS on deeply nested graphs; fixed in 15.1.1+, which requires a license key). Pending decision: keep, upgrade, or replace with manual mapping.
 
@@ -145,6 +177,7 @@ docker compose -f .devcontainer/docker-compose.yml down
 - Done and merged to `main`: Categories CRUD at `/api/categories` (PR #1), Swagger UI at `/swagger`, Products CRUD + search + `buyProduct` at `/api/products` (PR #2)
 - Also merged: Users at `/api/users` (GET all, GET `{id:int}`, POST register, POST `Login`) (PR #3), global CORS policy (PR #4)
 - In progress on `feature/jwt-authorization`: JWT validation + role-based authorization (committed `d05de62`), required `Username` migration (`d5f1610`), Swagger UI Bearer support (uncommitted, 2026-11-25)
+- In progress on `feature/api-versioning` (uncommitted, 2026-12-14): Asp.Versioning with URL-segment routes, Categories split into `Controllers/V1` and `Controllers/V2`, v1/v2 OpenAPI documents, `BearerSecurityTransformer` class
 - Next steps:
   - Decide on AutoMapper (see note above)
   - Minor cleanups in `CategoriesController`: duplicate `Name` assignment in Update, redundant `CategoryExists` check in Delete, typos in error messages, missing `204NoContent` response types

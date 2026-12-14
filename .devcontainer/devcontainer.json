@@ -3,6 +3,13 @@
   "dockerComposeFile": "docker-compose.yml",
   "service": "api-ecommerce-app",
   "workspaceFolder": "/workspaces/api",
+  // The image ships the .NET 10 SDK (required by C# Dev Kit); the project still targets net9.0, so add its runtime
+  "features": {
+    "ghcr.io/devcontainers/features/dotnet:2": {
+      "version": "none",
+      "aspNetCoreRuntimeVersions": "9.0"
+    }
+  },
   "customizations": {
     "vscode": {
       "extensions": [

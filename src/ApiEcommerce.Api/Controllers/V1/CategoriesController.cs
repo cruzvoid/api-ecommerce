@@ -7,12 +7,14 @@ using ApiEcommerce.Api.Models;
 using Microsoft.EntityFrameworkCore.Storage;
 using Microsoft.AspNetCore.Authorization;
 using ApiEcommerce.Api.Constants;
+using Asp.Versioning;
 
-namespace ApiEcommerce.Api.Controllers
+namespace ApiEcommerce.Api.Controllers.V1
 {
-	[Route("api/[controller]")]
+	[Route("api/v{version:apiVersion}/[controller]")]
 	[ApiController]
 	[Authorize(Roles = "Admin")]
+	[ApiVersion("1.0")]
 	public class CategoriesController : ControllerBase
 	{
 		private readonly ICategoryRepository _categoryRepository;
@@ -29,7 +31,7 @@ namespace ApiEcommerce.Api.Controllers
 		[ResponseCache(CacheProfileName = CacheProfiles.Default20)]
 		[ProducesResponseType(StatusCodes.Status403Forbidden)]
 		[ProducesResponseType(StatusCodes.Status200OK)]
-
+		[Obsolete("This method is obsolete, you must use the new version.")]
 		public IActionResult GetCategories()
 		{
 			var categories = _categoryRepository.GetCategories();
