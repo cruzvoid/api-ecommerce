@@ -95,6 +95,7 @@ builder.Services.AddOpenApi("v1", options =>
 		return Task.CompletedTask;
 	});
 	options.AddDocumentTransformer<BearerSecurityTransformer>();
+	options.AddOperationTransformer<ObsoleteOperationTransformer>();
 });
 
 // /openapi/v2.json
@@ -123,6 +124,7 @@ builder.Services.AddOpenApi("v2", options =>
 		return Task.CompletedTask;
 	});
 	options.AddDocumentTransformer<BearerSecurityTransformer>();
+	options.AddOperationTransformer<ObsoleteOperationTransformer>();
 });
 
 // Versioning

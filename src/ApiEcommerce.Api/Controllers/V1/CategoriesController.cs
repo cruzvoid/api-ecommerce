@@ -31,7 +31,7 @@ namespace ApiEcommerce.Api.Controllers.V1
 		[ResponseCache(CacheProfileName = CacheProfiles.Default20)]
 		[ProducesResponseType(StatusCodes.Status403Forbidden)]
 		[ProducesResponseType(StatusCodes.Status200OK)]
-
+		[Obsolete("This method is obsolete, you must use the new version.")]
 		public IActionResult GetCategories()
 		{
 			var categories = _categoryRepository.GetCategories();

@@ -11,8 +11,7 @@ namespace ApiEcommerce.Api.Controllers
 	[Route("api/v{version:apiVersion}/[controller]")]
 	[ApiController]
 	[Authorize(Roles = "Admin")]
-	[ApiVersion("1.0")]
-	[ApiVersion("2.0")]
+	[ApiVersionNeutral]
 	public class UsersController : ControllerBase
 	{
 		private readonly IUserRepository _userRepository;

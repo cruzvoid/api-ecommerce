@@ -35,7 +35,7 @@ api-ecommerce/
 ├── src/
 │   └── ApiEcommerce.Api/
 │       ├── Constants/           # CacheProfiles, PolicyNames
-│       ├── Controllers/         # Products, Users (v1 + v2)
+│       ├── Controllers/         # Products, Users (version-neutral)
 │       │   ├── V1/              # CategoriesController (v1)
 │       │   └── V2/              # CategoriesController (v2)
 │       ├── Data/                # ApplicationDbContext
@@ -43,7 +43,7 @@ api-ecommerce/
 │       ├── Migrations/          # EF Core migrations
 │       ├── Models/              # Entities (Category, Product, User)
 │       │   └── Dtos/            # Request/response DTOs
-│       ├── OpenApiTransformers/ # OpenAPI document transformers (BearerSecurityTransformer)
+│       ├── OpenApiTransformers/ # OpenAPI transformers (BearerSecurityTransformer, ObsoleteOperationTransformer)
 │       ├── Repository/          # Repository implementations
 │       │   └── IRepository/     # Repository interfaces
 │       ├── Program.cs           # DI registration and pipeline
@@ -80,12 +80,13 @@ dotnet build --no-incremental     # full rebuild (`dotnet rebuild` doesn't exist
 - The spec comes from the built-in `AddOpenApi()`/`MapOpenApi()`; Swashbuckle is only used for the UI (`UseSwaggerUI` has one `SwaggerEndpoint` per version), so don't add `AddSwaggerGen` (decided 2026-12-13, even though the course uses Swashbuckle).
 - One OpenAPI document per version: `AddOpenApi("v1", ...)` and `AddOpenApi("v2", ...)` in `Program.cs`, each with its own `document.Info` transformer. A document only includes endpoints whose ApiExplorer group name (`GroupNameFormat = "'v'VVV"`) matches its name. Adding a version means a new `AddOpenApi("vN", ...)` plus a `SwaggerEndpoint("/openapi/vN.json", "vN")`.
 - JWT in Swagger UI: `OpenApiTransformers/BearerSecurityTransformer.cs` (`IOpenApiDocumentTransformer`, registered with `options.AddDocumentTransformer<BearerSecurityTransformer>()` on every document) adds a `Bearer` security scheme (`SecuritySchemeType.Http`, `bearer`, `JWT`) plus a document-level security requirement, so Swagger UI shows the **Authorize** button. Paste only the token (no `Bearer ` prefix). `EnablePersistAuthorization()` keeps it across refreshes. The requirement is global, so `[AllowAnonymous]` endpoints also show a lock (cosmetic only).
+- Deprecated endpoints: the built-in generator ignores `[Obsolete]`. `OpenApiTransformers/ObsoleteOperationTransformer.cs` (`IOpenApiOperationTransformer`, registered with `options.AddOperationTransformer<ObsoleteOperationTransformer>()` on every document) sets `deprecated: true` and uses the attribute message as the description, so Swagger UI shows the endpoint struck through (e.g. v1 `GetCategories`).
 
 ### API versioning
 
 - Routes are `api/v{version:apiVersion}/[controller]` (e.g. `/api/v1/products`, `/api/v2/categories`). The default `ApiVersionReader` reads the URL segment and `?api-version=`.
 - `DefaultApiVersion` is 1.0 and `AssumeDefaultVersionWhenUnspecified = true`: a controller without `[ApiVersion]` would be v1 only.
-- `ProductsController` and `UsersController` (in `Controllers/`) have `[ApiVersion("1.0")]` + `[ApiVersion("2.0")]`, so they appear in both versions with the same code.
+- `ProductsController` and `UsersController` (in `Controllers/`) are `[ApiVersionNeutral]`: they answer any version in the URL (`/api/v1/...`, `/api/v2/...`) with the same code and appear in both OpenAPI documents.
 - Categories is split into one controller per version: `Controllers/V1/CategoriesController.cs` (namespace `Controllers.V1`, `[ApiVersion("1.0")]`, `GetCategories`) and `Controllers/V2/CategoriesController.cs` (namespace `Controllers.V2`, `[ApiVersion("2.0")]`, `GetCategoriesOrderedById`). Both share the same route; the version picks the class.
 - To change an endpoint in a new version: either split the controller into `Controllers/VN/` (as with Categories) or keep one class with several `[ApiVersion]` and `[MapToApiVersion("N.0")]` on the actions that differ.
 
@@ -99,6 +100,7 @@ The course code uses `AddSwaggerGen`; translate it instead of copying:
 | `options.SwaggerDoc("v1", new OpenApiInfo {...})` | `document.Info = new OpenApiInfo {...}` in a document transformer |
 | `AddSecurityDefinition("Bearer", ...)` | `document.Components.SecuritySchemes["Bearer"] = ...` (in `BearerSecurityTransformer`) |
 | `AddSecurityRequirement(...)` | `document.SecurityRequirements.Add(...)` (in `BearerSecurityTransformer`) |
+| `[Obsolete]` on an action (Swashbuckle marks it deprecated automatically) | Same `[Obsolete]`, turned into `deprecated: true` by `ObsoleteOperationTransformer` |
 | `app.UseSwagger()` | `app.MapOpenApi()` |
 | `/swagger/v1/swagger.json` | `/openapi/v1.json` |
 
