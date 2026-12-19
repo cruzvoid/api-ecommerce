@@ -166,6 +166,6 @@ public class UserRepository : IUserRepository
 		}
 
 		var errors = string.Join(", ", result.Errors.Select(e => e.Description));
-		throw new ApplicationException($"No se pudo realizar el registro: {errors}");
+		throw new ApplicationException($"We couldn't complete the registration: {errors}");
 	}
 }

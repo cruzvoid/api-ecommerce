@@ -182,6 +182,7 @@ docker compose -f .devcontainer/docker-compose.yml down
   - Decide on AutoMapper (see note above)
   - Minor cleanups in `CategoriesController`: duplicate `Name` assignment in Update, redundant `CategoryExists` check in Delete, typos in error messages, missing `204NoContent` response types
   - Consider `PUT` instead of `PATCH` for the full-replace update
+  - JWT with several roles: `UserRepository.Login` only adds `roles.FirstOrDefault()` as the role claim, so a user with `User` + `Admin` may get a `User`-only token (403). Add one `ClaimTypes.Role` claim per role (`claims.AddRange(roles.Select(r => new Claim(ClaimTypes.Role, r)))`). Workaround until then: give admins only the `Admin` role in `AspNetUserRoles` (noted 2026-12-19)
 
 ### ⏸️ Paused experiment: JWT validation (#5), branch `feature/jwt-authorization`
 
