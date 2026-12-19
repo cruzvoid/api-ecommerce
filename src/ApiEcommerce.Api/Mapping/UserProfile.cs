@@ -13,5 +13,6 @@ public class UserProfile : Profile
 		CreateMap<User, CreateUserDto>().ReverseMap();
 		CreateMap<User, UserLoginResponseDto>().ReverseMap();
 		CreateMap<User, UserRegisterDto>().ReverseMap();
+		CreateMap<ApplicationUser, UserDataDto>().ReverseMap();
 	}
 }
