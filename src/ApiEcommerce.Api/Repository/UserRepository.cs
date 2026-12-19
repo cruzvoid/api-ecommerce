@@ -37,25 +37,20 @@ public class UserRepository : IUserRepository
 		_mapper = mapper;
 	}
 
-	public UserRepository(ApplicationDbContext db, IConfiguration configuration)
+	public ApplicationUser? GetUser(string id)
 	{
-		_db = db;
-		secretKey = configuration.GetValue<string>("ApiSettings:SecretKey");
+		return _db.ApplicationUsers.FirstOrDefault(u => u.Id == id);
 	}
 
-	public User? GetUser(int id)
+	public ICollection<ApplicationUser> GetUsers()
 	{
-		return _db.Users.FirstOrDefault(u => u.Id == id);
-	}
-
-	public ICollection<User> GetUsers()
-	{
-		return _db.Users.OrderBy(u => u.Username).ToList();
+		return _db.ApplicationUsers.OrderBy(u => u.UserName).ToList();
 	}
 
 	public bool IsUniqueUser(string username)
 	{
-		return !_db.Users.Any(u => u.Username.ToLower().Trim() == username.ToLower().Trim());
+		var normalizedUsername = _userManager.NormalizeName(username.Trim());
+		return !_db.ApplicationUsers.Any(u => u.NormalizedUserName == normalizedUsername);
 	}
 
 	public async Task<UserLoginResponseDto?> Login(UserLoginDto userLoginDto)
@@ -136,19 +131,41 @@ public class UserRepository : IUserRepository
 		};
 	}
 
-	public async Task<User> Register(CreateUserDto createUserDto)
+	public async Task<UserDataDto> Register(CreateUserDto createUserDto)
 	{
-		var encriptedPassword = BCrypt.Net.BCrypt.HashPassword(createUserDto.Password);
-		var user = new User()
+		if (string.IsNullOrWhiteSpace(createUserDto.Username))
 		{
-			Username = createUserDto.Username ?? "No Username",
-			Name = createUserDto.Name,
-			Role = "User",
-			Password = encriptedPassword
+			throw new ArgumentException("Username is required.", nameof(createUserDto));
+		}
+
+		if (string.IsNullOrEmpty(createUserDto.Password))
+		{
+			throw new ArgumentException("Password is required.", nameof(createUserDto));
+		}
+
+		var user = new ApplicationUser()
+		{
+			UserName = createUserDto.Username,
+			Email = createUserDto.Username,
+			Name = createUserDto.Name
 		};
 
-		_db.Users.Add(user);
-		await _db.SaveChangesAsync();
-		return user;
+		var result = await _userManager.CreateAsync(user, createUserDto.Password);
+		if (result.Succeeded)
+		{
+			// Public registration always gets the "User" role; admins are promoted separately.
+			var userRole = "User";
+			var roleExists = await _roleManager.RoleExistsAsync(userRole);
+			if (!roleExists)
+			{
+				var identityRole = new IdentityRole(userRole);
+				await _roleManager.CreateAsync(identityRole);
+			}
+			await _userManager.AddToRoleAsync(user, userRole);
+			return _mapper.Map<UserDataDto>(user);
+		}
+
+		var errors = string.Join(", ", result.Errors.Select(e => e.Description));
+		throw new ApplicationException($"No se pudo realizar el registro: {errors}");
 	}
 }
