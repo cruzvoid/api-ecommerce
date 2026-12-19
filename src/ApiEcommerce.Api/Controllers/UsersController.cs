@@ -29,20 +29,20 @@ namespace ApiEcommerce.Api.Controllers
 		public IActionResult GetUsers()
 		{
 			var users = _userRepository.GetUsers();
-			var usersDto = _mapper.Map<List<UserDto>>(users);
+			var usersDto = _mapper.Map<List<UserDataDto>>(users);
 			return Ok(usersDto);
 		}
 
-		[HttpGet("{id:int}", Name = "GetUser")]
+		[HttpGet("{id}", Name = "GetUser")]
 		[ProducesResponseType(StatusCodes.Status403Forbidden)]
 		[ProducesResponseType(StatusCodes.Status400BadRequest)]
 		[ProducesResponseType(StatusCodes.Status404NotFound)]
 		[ProducesResponseType(StatusCodes.Status200OK)]
-		public IActionResult GetUser(int id)
+		public IActionResult GetUser(string id)
 		{
-			if (id <= 0)
+			if (string.IsNullOrWhiteSpace(id))
 			{
-				return BadRequest("The user id must be greater than 0");
+				return BadRequest("The user id is required");
 			}
 
 			var user = _userRepository.GetUser(id);
@@ -51,7 +51,7 @@ namespace ApiEcommerce.Api.Controllers
 				return NotFound($"The user with id {id} doesn't exist");
 			}
 
-			var userDto = _mapper.Map<UserDto>(user);
+			var userDto = _mapper.Map<UserDataDto>(user);
 			return Ok(userDto);
 		}
 
@@ -78,15 +78,23 @@ namespace ApiEcommerce.Api.Controllers
 				return BadRequest("El usuario ya existe");
 			}
 
-			var result = await _userRepository.Register(createUserDto);
+			UserDataDto result;
+			try
+			{
+				result = await _userRepository.Register(createUserDto);
+			}
+			catch (ApplicationException ex)
+			{
+				// Identity rejected the user (e.g. weak password): it's a client error.
+				return BadRequest(ex.Message);
+			}
 
 			if (result == null)
 			{
 				return StatusCode(StatusCodes.Status500InternalServerError, "Error al registrar el usuario");
 			}
 
-			var userDto = _mapper.Map<UserDto>(result);
-			return CreatedAtRoute("GetUser", new { id = result.Id }, userDto);
+			return CreatedAtRoute("GetUser", new { id = result.Id }, result);
 		}
 
 		[AllowAnonymous]
