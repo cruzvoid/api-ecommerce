@@ -16,7 +16,8 @@ learning
 - .NET 9 (ASP.NET Core Web API, controllers), built with the .NET 10 SDK (full migration to `net10.0` planned once the project is finished)
 - Entity Framework Core 9 (SQL Server provider, code-first migrations)
 - AutoMapper 14 (entity ↔ DTO mapping)
-- BCrypt.Net-Next (password hashing) + `System.IdentityModel.Tokens.Jwt` (token creation)
+- ASP.NET Core Identity (`Microsoft.AspNetCore.Identity.EntityFrameworkCore` 9.0.21: users, password hashing, roles) + `System.IdentityModel.Tokens.Jwt` (token creation)
+- BCrypt.Net-Next: legacy, only used by the old `User` entity (no longer used by register/login)
 - OpenAPI (`Microsoft.AspNetCore.OpenApi`) + Swagger UI (`Swashbuckle.AspNetCore.SwaggerUI`, UI only)
 - API versioning (`Asp.Versioning.Mvc` + `Asp.Versioning.Mvc.ApiExplorer` 8.1.1)
 - SQL Server 2022 (Developer edition)
@@ -41,7 +42,7 @@ api-ecommerce/
 │       ├── Data/                # ApplicationDbContext
 │       ├── Mapping/             # AutoMapper profiles
 │       ├── Migrations/          # EF Core migrations
-│       ├── Models/              # Entities (Category, Product, User)
+│       ├── Models/              # Entities (Category, Product, ApplicationUser; User is legacy)
 │       │   └── Dtos/            # Request/response DTOs
 │       ├── OpenApiTransformers/ # OpenAPI transformers (BearerSecurityTransformer, ObsoleteOperationTransformer)
 │       ├── Repository/          # Repository implementations
@@ -60,7 +61,10 @@ api-ecommerce/
 - Request flow: Controller → repository interface (`Repository/IRepository`) → `ApplicationDbContext`. Controllers never touch the DbContext directly; they map entities to DTOs with `IMapper` and return DTOs.
 - Each new repository needs an `AddScoped<IXRepository, XRepository>()` line in `Program.cs`. AutoMapper profiles in `Mapping/` are picked up automatically via `AddAutoMapper(typeof(Program).Assembly)`.
 - `Product` has a required FK `CategoryId` → `Category`.
-- `UserRepository` owns the auth logic: BCrypt hashing on register, and on login it verifies the password and issues a JWT signed with `ApiSettings:SecretKey` (env var `ApiSettings__SecretKey`). `Program.cs` validates tokens with JwtBearer, and controllers use `[Authorize(Roles = "Admin")]` + `[AllowAnonymous]` (see the JWT task below).
+- Users live in ASP.NET Core Identity: `ApplicationUser : IdentityUser` (extra `Name`), `ApplicationDbContext : IdentityDbContext<ApplicationUser>`, and `AddIdentity<ApplicationUser, IdentityRole>()` in `Program.cs`. Tables: `AspNetUsers`, `AspNetRoles`, `AspNetUserRoles`, etc. Ids are GUID strings, so user routes use `{id}` (not `{id:int}`) and user endpoints return `UserDataDto` (`Id`, `UserName`, `Name`).
+- `UserRepository` owns the auth logic through `UserManager`/`RoleManager`: register calls `CreateAsync` and always assigns the `User` role (created if missing); Identity validation errors (e.g. weak password) become a `400`. Login checks the password with `CheckPasswordAsync`, reads roles with `GetRolesAsync`, and issues a JWT signed with `ApiSettings:SecretKey` (env var `ApiSettings__SecretKey`). `Program.cs` validates tokens with JwtBearer, and controllers use `[Authorize(Roles = "Admin")]` + `[AllowAnonymous]`.
+- Default Identity password policy: at least 6 chars, one uppercase, one lowercase, one digit and one symbol (e.g. `Passw0rd!`).
+- The old `User` entity and `Users` table are legacy: `ApplicationDbContext.Users` (`DbSet<User>`) hides Identity's `Users` (warning `CS0114`). Removing it (with a migration) is pending.
 - Schema changes go through EF migrations; after editing an entity, run `dotnet ef migrations add <Name>` and review the generated file before `database update`.
 - There is no test project. Verify changes manually via Swagger UI, `curl`, or `ApiEcommerce.Api.http`.
 
@@ -112,7 +116,15 @@ After creating or resetting the DB (`docker volume rm api-ecommerce-db-data`), i
 2. `dotnet ef migrations list`: shows applied migrations and `(Pending)` ones
 3. `dotnet ef database update`: applies all pending migrations in order
 4. Optional sample data: run `scripts/seed-computer-shop.sql` (see its header)
-5. Register a user (`POST /api/users`) and set its `Role` to `Admin` in the DB
+5. Register a user (`POST /api/v1/users`), then make it Admin in `AspNetUserRoles` (replace the Id; `-I` is required because Identity's filtered indexes need `QUOTED_IDENTIFIER ON`). Log in again afterwards: the role is read into the token at login.
+
+   ```bash
+   docker exec -it api-ecommerce-db bash -c '/opt/mssql-tools18/bin/sqlcmd -S localhost -U sa -P "$MSSQL_SA_PASSWORD" -C -I -d EcommerceDb -Q "
+   IF NOT EXISTS (SELECT 1 FROM AspNetRoles WHERE NormalizedName = '\''ADMIN'\'')
+     INSERT INTO AspNetRoles (Id, Name, NormalizedName, ConcurrencyStamp) VALUES (NEWID(), '\''Admin'\'', '\''ADMIN'\'', NEWID());
+   DELETE FROM AspNetUserRoles WHERE UserId = '\''<user-id>'\'';
+   INSERT INTO AspNetUserRoles (UserId, RoleId) SELECT '\''<user-id>'\'', Id FROM AspNetRoles WHERE NormalizedName = '\''ADMIN'\'';"'
+   ```
 
 - If `database update` fails with `PendingModelChangesWarning`, the entities changed without a migration: run `dotnet ef migrations add <Name>`, review it, then update again. Don't suppress the warning.
 
@@ -176,17 +188,18 @@ docker compose -f .devcontainer/docker-compose.yml down
 <!-- Update this when you pause work -->
 - Done and merged to `main`: Categories CRUD at `/api/categories` (PR #1), Swagger UI at `/swagger`, Products CRUD + search + `buyProduct` at `/api/products` (PR #2)
 - Also merged: Users at `/api/users` (GET all, GET `{id:int}`, POST register, POST `Login`) (PR #3), global CORS policy (PR #4)
-- In progress on `feature/jwt-authorization`: JWT validation + role-based authorization (committed `d05de62`), required `Username` migration (`d5f1610`), Swagger UI Bearer support (uncommitted, 2026-11-25)
-- In progress on `feature/api-versioning` (uncommitted, 2026-12-14): Asp.Versioning with URL-segment routes, Categories split into `Controllers/V1` and `Controllers/V2`, v1/v2 OpenAPI documents, `BearerSecurityTransformer` class
+- Also merged: JWT validation + role-based authorization + Swagger UI Bearer support (PR #5), response caching (PR #6), API versioning with v1/v2 OpenAPI documents (PR #7)
+- In review on `feature/identity-authorization-authentication` (2026-12-19): ASP.NET Core Identity for users (`AddIdentitySupport` migration), login and register through `UserManager`, GUID user ids. Admin user `cruz` set up in `AspNetUserRoles`.
 - Next steps:
   - Decide on AutoMapper (see note above)
+  - Remove the legacy `User` entity/`Users` table and BCrypt (migration needed; fixes warning `CS0114`), and the outdated BCrypt comment in `UserRepository.Login`
   - Minor cleanups in `CategoriesController`: duplicate `Name` assignment in Update, redundant `CategoryExists` check in Delete, typos in error messages, missing `204NoContent` response types
   - Consider `PUT` instead of `PATCH` for the full-replace update
   - JWT with several roles: `UserRepository.Login` only adds `roles.FirstOrDefault()` as the role claim, so a user with `User` + `Admin` may get a `User`-only token (403). Add one `ClaimTypes.Role` claim per role (`claims.AddRange(roles.Select(r => new Claim(ClaimTypes.Role, r)))`). Workaround until then: give admins only the `Admin` role in `AspNetUserRoles` (noted 2026-12-19)
 
-### ⏸️ Paused experiment: JWT validation (#5), branch `feature/jwt-authorization`
+### JWT validation (#5, merged) — remaining lessons
 
-Postponed until the user finishes the course module. Teach it step by step (the user writes the code).
+Teach step by step (the user writes the code). The notes below are from before Identity: the `User`/BCrypt details are now replaced by `ApplicationUser`/`UserManager`.
 
 - Already done and committed: password hash hidden from responses, failed login returns 401, Register forces `Role = "User"` (`095b43c`), JWT key moved to the env var `ApiSettings__SecretKey`, fed by `JWT_SECRET_KEY` in `.devcontainer/.env` (`3d16a43`)
 - Problem: the API creates tokens but never validates them; every endpoint is public
