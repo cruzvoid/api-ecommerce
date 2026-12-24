@@ -14,6 +14,9 @@ using Microsoft.Extensions.Options;
 using Microsoft.IdentityModel.Tokens;
 using Microsoft.OpenApi.Models;
 
+// UseStaticFiles only serves wwwroot if it exists at startup
+Directory.CreateDirectory(Path.Combine(Directory.GetCurrentDirectory(), "wwwroot", "ProductsImages"));
+
 var builder = WebApplication.CreateBuilder(args);
 
 // Add services to the container.
@@ -171,6 +174,8 @@ if (app.Environment.IsDevelopment())
 		options.EnablePersistAuthorization();
 	});
 }
+
+app.UseStaticFiles();
 
 app.UseHttpsRedirection();
 

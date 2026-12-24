@@ -38,3 +38,6 @@ appsettings.*.local.json
 .DS_Store
 Thumbs.db
 *.swp
+
+# Uploaded product images
+src/ApiEcommerce.Api/wwwroot/ProductsImages/

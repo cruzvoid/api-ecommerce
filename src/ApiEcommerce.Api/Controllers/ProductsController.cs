@@ -70,7 +70,8 @@ namespace ApiEcommerce.Api.Controllers
 		[ProducesResponseType(StatusCodes.Status401Unauthorized)]
 		[ProducesResponseType(StatusCodes.Status201Created)]
 		[ProducesResponseType(StatusCodes.Status500InternalServerError)]
-		public IActionResult CreateProduct([FromBody] CreateProductDto createProductDto)
+		[Consumes("multipart/form-data")]
+		public IActionResult CreateProduct([FromForm] CreateProductDto createProductDto)
 		{
 			if (createProductDto == null)
 			{
@@ -90,6 +91,17 @@ namespace ApiEcommerce.Api.Controllers
 			}
 
 			var product = _mapper.Map<Product>(createProductDto);
+
+			// Upload image
+			if (createProductDto.Image != null)
+			{
+				UploadProductImage(createProductDto.Image, product);
+			}
+			else
+			{
+				product.ImgUrl = "https://placehold.co/300x300";
+			}
+
 			if (!_productRepository.CreateProduct(product))
 			{
 				ModelState.AddModelError("CustomError", $"Something went wrong saving {product.Name}");
@@ -174,7 +186,8 @@ namespace ApiEcommerce.Api.Controllers
 		[ProducesResponseType(StatusCodes.Status204NoContent)]
 		[ProducesResponseType(StatusCodes.Status500InternalServerError)]
 
-		public IActionResult UpdateProduct(int productId, [FromBody] UpdateProductDto updateProductDto)
+		[Consumes("multipart/form-data")]
+		public IActionResult UpdateProduct(int productId, [FromForm] UpdateProductDto updateProductDto)
 		{
 			if (updateProductDto == null)
 			{
@@ -201,6 +214,12 @@ namespace ApiEcommerce.Api.Controllers
 			}
 
 			_mapper.Map(updateProductDto, product);
+
+			// Upload image
+			if (updateProductDto.Image != null)
+			{
+				UploadProductImage(updateProductDto.Image, product);
+			}
 
 			if (!_productRepository.UpdateProduct(product))
 			{
@@ -235,6 +254,27 @@ namespace ApiEcommerce.Api.Controllers
 			}
 
 			return NoContent();
+		}
+
+		private void UploadProductImage(IFormFile image, Product product)
+		{
+			string fileName = product.ProductId + Guid.NewGuid().ToString() + Path.GetExtension(image.FileName);
+			var imagesFolder = Path.Combine(Directory.GetCurrentDirectory(), "wwwroot", "ProductsImages");
+			if (!Directory.Exists(imagesFolder))
+			{
+				Directory.CreateDirectory(imagesFolder);
+			}
+			var filePath = Path.Combine(imagesFolder, fileName);
+			FileInfo file = new FileInfo(filePath);
+			if (file.Exists)
+			{
+				file.Delete();
+			}
+			using var fileStream = new FileStream(filePath, FileMode.Create);
+			image.CopyTo(fileStream);
+			var baseUrl = $"{HttpContext.Request.Scheme}://{HttpContext.Request.Host.Value}{HttpContext.Request.PathBase.Value}";
+			product.ImgUrl = $"{baseUrl}/ProductsImages/{fileName}";
+			product.ImgUrlLocal = filePath;
 		}
 	}
 }
