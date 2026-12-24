@@ -11,12 +11,16 @@ public class CreateProductDto
 	public string Description { get; set; } = string.Empty;
 	[Range(0.01, double.MaxValue, ErrorMessage = "Price must be greater than 0")]
 	public decimal Price { get; set; }
-	public string ImgUrl { get; set; } = string.Empty;
+	public IFormFile? Image { get; set; }
+
 	[Required(ErrorMessage = "SKU can't be null or empty")]
 	public string SKU { get; set; } = string.Empty;
+
 	[Range(0, int.MaxValue)]
 	public int Stock { get; set; }
+
 	// public DateTime? UpdateDate { get; set; } = null;
-	[Range(1,int.MaxValue)]
+
+	[Range(1, int.MaxValue)]
 	public int CategoryId { get; set; }
 }
