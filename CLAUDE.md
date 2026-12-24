@@ -189,8 +189,12 @@ docker compose -f .devcontainer/docker-compose.yml down
 - Done and merged to `main`: Categories CRUD at `/api/categories` (PR #1), Swagger UI at `/swagger`, Products CRUD + search + `buyProduct` at `/api/products` (PR #2)
 - Also merged: Users at `/api/users` (GET all, GET `{id:int}`, POST register, POST `Login`) (PR #3), global CORS policy (PR #4)
 - Also merged: JWT validation + role-based authorization + Swagger UI Bearer support (PR #5), response caching (PR #6), API versioning with v1/v2 OpenAPI documents (PR #7)
-- In review on `feature/identity-authorization-authentication` (2026-12-19): ASP.NET Core Identity for users (`AddIdentitySupport` migration), login and register through `UserManager`, GUID user ids. Admin user `cruz` set up in `AspNetUserRoles`.
+- Also merged (PR #8): ASP.NET Core Identity for users (`AddIdentitySupport` migration), login and register through `UserManager`, GUID user ids. Admin user `cruz` set up in `AspNetUserRoles`.
+- In progress on `feature/upload-image` (2026-12-24): product image upload (`multipart/form-data`, files in `wwwroot/ProductsImages`, `AddColumnUrlLocalToProduct` migration)
 - Next steps:
+  - Product image upload (`ProductsController.UploadProductImage`): validate the file extension (allow only e.g. `.jpg`, `.jpeg`, `.png`, `.webp`) and the maximum size, returning `400` otherwise. Today any file type is accepted, even `.html` (noted 2026-12-24)
+  - Remove `ImgUrlLocal` from `ProductDto`: it exposes the server's internal file path on public endpoints (noted 2026-12-24)
+  - Delete the previous image file when a product update uploads a new one; today the old file stays orphaned on disk (noted 2026-12-24)
   - Decide on AutoMapper (see note above)
   - Remove the legacy `User` entity/`Users` table and BCrypt (migration needed; fixes warning `CS0114`), and the outdated BCrypt comment in `UserRepository.Login`
   - Minor cleanups in `CategoriesController`: duplicate `Name` assignment in Update, redundant `CategoryExists` check in Delete, typos in error messages, missing `204NoContent` response types
